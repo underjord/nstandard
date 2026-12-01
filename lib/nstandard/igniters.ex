@@ -204,19 +204,43 @@ defmodule Nstandard.Igniters do
       |> File.read!()
 
     igniter
-    |> Igniter.mkdir(".github")
     |> Igniter.create_new_file(".github/dependabot.yml", dependabot, on_exists: :warning)
   end
 
-  def add_ci(igniter) do
-    ci =
-      :code.priv_dir(:nstandard)
-      |> Path.join("github/ci.yml")
-      |> File.read!()
+  @doc """
+  Lints and tests on pushes and pull requests, plus a weekly run that also
+  tries the upcoming Elixir and Erlang/OTP versions.
+  """
+  def add_ci(igniter), do: add_workflow(igniter, "ci.yml")
 
-    igniter
-    |> Igniter.mkdir(".github")
-    |> Igniter.create_new_file(".github/ci.yml", ci, on_exists: :warning)
+  @doc """
+  Publishes to Hex and creates a GitHub release when a version tag is pushed.
+  """
+  def add_release_workflow(igniter), do: add_workflow(igniter, "release.yml")
+
+  @doc """
+  Weekly rebuild and republish of the docs of tagged releases on Hex when a
+  newer ExDoc is out.
+  """
+  def add_docs_workflow(igniter), do: add_workflow(igniter, "docs.yml")
+
+  defp add_workflow(igniter, name) do
+    template = Path.join(:code.priv_dir(:nstandard), "github/workflows/#{name}.eex")
+
+    Igniter.copy_template(
+      igniter,
+      template,
+      ".github/workflows/#{name}",
+      workflow_beam_versions(),
+      on_exists: :warning
+    )
+  end
+
+  # Workflows run on the Elixir and Erlang/OTP minor versions that the project
+  # is set up with, taking their latest patch releases.
+  defp workflow_beam_versions do
+    %Version{major: major, minor: minor} = Version.parse!(System.version())
+    [elixir: "#{major}.#{minor}", otp: System.otp_release()]
   end
 
   defp new_project_function(igniter, function_name, kv_pairs) do

@@ -25,3 +25,54 @@ You also get an alias for running the linters:
 ```sh
 mix check
 ```
+
+## GitHub Actions
+
+The installer adds these workflows to `.github/workflows/`. They run on the
+Elixir and Erlang/OTP minor versions you ran the installer with.
+
+- `ci.yml` lints and tests pull requests and pushes to `main`. It also runs
+  weekly, adding a job on the newest Elixir and Erlang/OTP releases, release
+  candidates included, so upcoming breakage shows up early.
+- `release.yml` publishes to Hex when you push a version tag. It runs CI,
+  checks that the tag matches the version in `mix.exs`, runs
+  `mix hex.publish`, and creates a GitHub release with that version's
+  section of `CHANGELOG.md` as the notes.
+- `docs.yml` keeps the docs of older releases current with ExDoc. Each week
+  it looks up which ExDoc built the docs of each release on Hex. Releases
+  built with an older ExDoc that have a matching `vX.Y.Z` tag get their docs
+  rebuilt from the tag with the newest ExDoc its `mix.exs` allows, then
+  republished.
+
+`.github/dependabot.yml` keeps your Hex dependencies and the actions these
+workflows use up to date.
+
+### Releasing
+
+Bump the version in `mix.exs`, add a section for it to `CHANGELOG.md`, commit,
+then tag and push:
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+### Hex credentials
+
+The first release of a new package has to be published from your machine with
+`mix hex.publish`. After that, the release and docs workflows publish with
+either of these:
+
+- **Workload Identity (recommended):** no stored secret. On the package's
+  page on hex.pm, add a workload identity for this repository with workflow
+  `release.yml` and environment `hex`, then a second one with workflow
+  `docs.yml`. Hex matches the workflow file name exactly.
+- **API key:** add a key with write access as the `HEX_API_KEY` repository
+  secret. It is used whenever it is set.
+
+Both publishing jobs run in the `hex` GitHub environment. Add protection rules,
+such as required reviewers, under Settings → Environments to gate them.
+
+GitHub disables scheduled workflows in public repositories after 60 days without
+activity, so the weekly runs stop if the project goes quiet. Re-enable them on
+the Actions tab.

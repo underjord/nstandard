@@ -86,6 +86,10 @@ if Code.ensure_loaded?(Igniter) do
       |> Nstandard.Igniters.add_cspell_config()
       |> Nstandard.Igniters.add_license()
       |> Nstandard.Igniters.add_changelog()
+      |> Nstandard.Igniters.add_ci()
+      |> Nstandard.Igniters.add_release_workflow()
+      |> Nstandard.Igniters.add_docs_workflow()
+      |> Nstandard.Igniters.add_dependabot()
     end
   end
 else

@@ -165,6 +165,39 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
     refute diff =~ "+ |  def aliases do"
   end
 
+  test "adds GitHub workflows on the current Elixir and OTP versions" do
+    %Version{major: major, minor: minor} = Version.parse!(System.version())
+    elixir = "#{major}.#{minor}"
+    otp = System.otp_release()
+
+    igniter =
+      test_project()
+      |> Igniter.compose_task("nstandard.install", [])
+      |> assert_creates(".github/dependabot.yml")
+      |> assert_creates(".github/workflows/ci.yml")
+      |> assert_creates(".github/workflows/release.yml")
+      |> assert_creates(".github/workflows/docs.yml")
+
+    for workflow <- ["ci.yml", "release.yml", "docs.yml"] do
+      content =
+        igniter.rewrite
+        |> Rewrite.source!(".github/workflows/#{workflow}")
+        |> Rewrite.Source.get(:content)
+
+      refute content =~ "<%", "#{workflow} has unrendered EEx"
+
+      # Third-party actions are pinned to a commit SHA, with the version in a
+      # comment for Dependabot to update.
+      for [line] <- Regex.scan(~r/uses: \S+.*/, content),
+          not String.starts_with?(line, "uses: ./") do
+        assert line =~ ~r/@[0-9a-f]{40} # v\d/, "#{workflow}: action not pinned: #{line}"
+      end
+
+      assert content =~ ~s(elixir: "#{elixir}") or content =~ ~s(elixir-version: "#{elixir}")
+      assert content =~ ~s(otp: "#{otp}") or content =~ ~s(otp-version: "#{otp}")
+    end
+  end
+
   test "creates changelog with initial structure" do
     test_project()
     |> Igniter.compose_task("nstandard.install", [])
