@@ -16,6 +16,12 @@
   - `docs.yml`, only offered with `release.yml`, weekly rebuilds and
     republishes the docs of tagged releases on Hex that were built with an
     older ExDoc.
+- Each workflow is also its own Igniter task, to add later or compose:
+  `nstandard.gen.ci`, `nstandard.gen.weekly_ci`, `nstandard.gen.hex_release`
+  and `nstandard.gen.docs_refresh`. `nstandard.install` composes them.
+- Re-running the installer no longer replaces files that already exist, such
+  as a customized `.credo.exs`. Igniter's `on_exists: :warning` warned but
+  still overwrote files on disk.
 - Actions in the workflows are pinned to commit SHAs, and Dependabot now
   also updates GitHub Actions.
 - Fix the generated `.credo.exs` crashing credo: `UnsafeToAtom` needs a

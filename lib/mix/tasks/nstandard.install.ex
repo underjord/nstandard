@@ -21,7 +21,8 @@ defmodule Mix.Tasks.Nstandard.Install.Docs do
     Actions CI workflow and Dependabot config.
 
     It asks whether to add the optional GitHub Actions features below. Pass
-    the options to answer up front, or `--yes` to accept them all.
+    the options to answer up front, or `--yes` to accept them all. Each one is
+    also a task of its own, to add it later.
 
     ## Example
 
@@ -32,11 +33,13 @@ defmodule Mix.Tasks.Nstandard.Install.Docs do
     ## Options
 
     * `--weekly-ci` - Run CI weekly, plus a job on the newest Elixir and
-      Erlang/OTP releases, release candidates included.
+      Erlang/OTP releases, release candidates included. Later:
+      `mix nstandard.gen.weekly_ci`.
     * `--hex-release` - Publish to Hex and create a GitHub release when a
-      version tag is pushed.
+      version tag is pushed. Later: `mix nstandard.gen.hex_release`.
     * `--docs-refresh` - Weekly rebuild and republish of the docs of released
-      versions when a newer ExDoc is out. Needs `--hex-release`.
+      versions when a newer ExDoc is out. Needs `--hex-release`. Later:
+      `mix nstandard.gen.docs_refresh`.
     """
   end
 end
@@ -71,7 +74,12 @@ if Code.ensure_loaded?(Igniter) do
         positional: [],
         # Other tasks your task composes using `Igniter.compose_task`, passing in the CLI argv
         # This ensures your option schema includes options from nested tasks
-        composes: [],
+        composes: [
+          "nstandard.gen.ci",
+          "nstandard.gen.weekly_ci",
+          "nstandard.gen.hex_release",
+          "nstandard.gen.docs_refresh"
+        ],
         # `OptionParser` schema
         schema: [weekly_ci: :boolean, hex_release: :boolean, docs_refresh: :boolean],
         # Default values for the options in the `schema`
@@ -117,10 +125,10 @@ if Code.ensure_loaded?(Igniter) do
       |> Nstandard.Igniters.add_cspell_config()
       |> Nstandard.Igniters.add_license()
       |> Nstandard.Igniters.add_changelog()
-      |> Nstandard.Igniters.add_ci()
-      |> maybe(weekly_ci?, &Nstandard.Igniters.add_weekly_ci_workflow/1)
-      |> maybe(hex_release?, &Nstandard.Igniters.add_release_workflow/1)
-      |> maybe(docs_refresh?, &Nstandard.Igniters.add_docs_workflow/1)
+      |> Igniter.compose_task("nstandard.gen.ci")
+      |> maybe(weekly_ci?, &Igniter.compose_task(&1, "nstandard.gen.weekly_ci"))
+      |> maybe(hex_release?, &Igniter.compose_task(&1, "nstandard.gen.hex_release"))
+      |> maybe(docs_refresh?, &Igniter.compose_task(&1, "nstandard.gen.docs_refresh"))
       |> warn_docs_refresh_without_release(hex_release?)
       |> Nstandard.Igniters.add_dependabot()
     end
@@ -154,14 +162,6 @@ else
     use Mix.Task
 
     @impl Mix.Task
-    def run(_argv) do
-      Mix.shell().error("""
-      The task 'nstandard.install' requires igniter. Please install igniter and try again.
-
-      For more information, see: https://hexdocs.pm/igniter/readme.html#installation
-      """)
-
-      exit({:shutdown, 1})
-    end
+    def run(_argv), do: Nstandard.MissingIgniter.error("nstandard.install")
   end
 end
