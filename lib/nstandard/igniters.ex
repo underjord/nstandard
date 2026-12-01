@@ -104,7 +104,7 @@ defmodule Nstandard.Igniters do
             {Credo.Check.Readability.StrictModuleLayout, tags: []},
             # common source of CVEs:
             # https://erlef.org/blog/eef/atom-exhaustion
-            {Credo.Check.Warning.UnsafeToAtom, true}
+            {Credo.Check.Warning.UnsafeToAtom, []}
           ]
         }
       ]

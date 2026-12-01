@@ -79,12 +79,15 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
       12 |        {Credo.Check.Readability.LargeNumbers, only_greater_than: 86400},
       13 |        {Credo.Check.Readability.ParenthesesOnZeroArityDefs, parens: true},
       14 |        {Credo.Check.Readability.Specs, tags: []},
-      15 |        {Credo.Check.Readability.StrictModuleLayout, tags: []}
-      16 |      ]
-      17 |    }
-      18 |  ]
-      19 |}
-      20 |
+      15 |        {Credo.Check.Readability.StrictModuleLayout, tags: []},
+      16 |        # common source of CVEs:
+      17 |        # https://erlef.org/blog/eef/atom-exhaustion
+      18 |        {Credo.Check.Warning.UnsafeToAtom, []}
+      19 |      ]
+      20 |    }
+      21 |  ]
+      22 |}
+      23 |
       """
     )
   end
