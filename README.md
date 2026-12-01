@@ -14,7 +14,10 @@ mix archive.install hex igniter_new
 mix igniter.install nstandard
 ```
 
-It should prompt you about the changes it wants to make.
+It asks which optional GitHub Actions workflows you want (see below), then
+prompts you about the changes it wants to make. To answer up front, pass
+`--weekly-ci`, `--hex-release` and `--docs-refresh`, or their `--no-` forms.
+`--yes` accepts all of them.
 
 ## Usage
 
@@ -28,21 +31,22 @@ mix check
 
 ## GitHub Actions
 
-The installer adds these workflows to `.github/workflows/`. They run on the
-Elixir and Erlang/OTP minor versions you ran the installer with.
+The installer adds workflows to `.github/workflows/`. They run on the Elixir
+and Erlang/OTP minor versions you ran the installer with.
 
-- `ci.yml` lints and tests pull requests and pushes to `main`. It also runs
-  weekly, adding a job on the newest Elixir and Erlang/OTP releases, release
-  candidates included, so upcoming breakage shows up early.
-- `release.yml` publishes to Hex when you push a version tag. It runs CI,
-  checks that the tag matches the version in `mix.exs`, runs
-  `mix hex.publish`, and creates a GitHub release with that version's
-  section of `CHANGELOG.md` as the notes.
-- `docs.yml` keeps the docs of older releases current with ExDoc. Each week
-  it looks up which ExDoc built the docs of each release on Hex. Releases
-  built with an older ExDoc that have a matching `vX.Y.Z` tag get their docs
-  rebuilt from the tag with the newest ExDoc its `mix.exs` allows, then
-  republished.
+- `ci.yml` lints and tests pull requests and pushes to `main`. Always added.
+- `weekly.yml` (asked, `--weekly-ci`) runs CI weekly, plus a job on the newest
+  Elixir and Erlang/OTP releases, release candidates included, so upcoming
+  breakage shows up early.
+- `release.yml` (asked, `--hex-release`) publishes to Hex when you push a
+  version tag. It runs CI, checks that the tag matches the version in
+  `mix.exs`, runs `mix hex.publish`, and creates a GitHub release with that
+  version's section of `CHANGELOG.md` as the notes.
+- `docs.yml` (asked after yes to Hex release, `--docs-refresh`) keeps the docs
+  of older releases current with ExDoc. Each week it looks up which ExDoc
+  built the docs of each release on Hex. Releases built with an older ExDoc
+  that have a matching `vX.Y.Z` tag get their docs rebuilt from the tag with
+  the newest ExDoc its `mix.exs` allows, then republished.
 
 `.github/dependabot.yml` keeps your Hex dependencies and the actions these
 workflows use up to date.

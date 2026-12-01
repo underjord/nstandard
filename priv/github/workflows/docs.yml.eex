@@ -42,8 +42,18 @@ jobs:
           }
 
           package=$(mix run --no-start --no-compile --no-deps-check -e 'c = Mix.Project.config(); IO.write(c[:package][:name] || c[:app])')
+          status=$(curl -sS -o "$RUNNER_TEMP/package.json" -w '%{http_code}' "https://hex.pm/api/packages/$package")
+          if [ "$status" = 404 ]; then
+            echo "::notice::$package is not on Hex yet"
+            echo "releases=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$status" != 200 ]; then
+            echo "::error::Looking up $package on Hex failed with HTTP $status"
+            exit 1
+          fi
+          versions=$(jq -r '.releases[] | select(.has_docs) | .version' "$RUNNER_TEMP/package.json")
+
           latest_ex_doc=$(curl -fsS https://hex.pm/api/packages/ex_doc | jq -r .latest_stable_version)
-          versions=$(curl -fsS "https://hex.pm/api/packages/$package" | jq -r '.releases[] | select(.has_docs) | .version')
           echo "Latest ExDoc is $latest_ex_doc"
 
           releases='[]'

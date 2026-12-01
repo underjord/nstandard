@@ -208,13 +208,19 @@ defmodule Nstandard.Igniters do
   end
 
   @doc """
-  Lints and tests on pushes and pull requests, plus a weekly run that also
-  tries the upcoming Elixir and Erlang/OTP versions.
+  Lints and tests on pushes and pull requests.
   """
   def add_ci(igniter), do: add_workflow(igniter, "ci.yml")
 
   @doc """
+  Runs CI weekly, plus a job on the upcoming Elixir and Erlang/OTP versions.
+  Needs `add_ci/1`.
+  """
+  def add_weekly_ci_workflow(igniter), do: add_workflow(igniter, "weekly.yml")
+
+  @doc """
   Publishes to Hex and creates a GitHub release when a version tag is pushed.
+  Needs `add_ci/1`.
   """
   def add_release_workflow(igniter), do: add_workflow(igniter, "release.yml")
 

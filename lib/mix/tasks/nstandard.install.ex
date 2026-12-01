@@ -3,12 +3,12 @@ defmodule Mix.Tasks.Nstandard.Install.Docs do
 
   @spec short_doc() :: String.t()
   def short_doc do
-    "A short description of your task"
+    "Sets up a library with linting, CI and the files Hex publishing needs"
   end
 
   @spec example() :: String.t()
   def example do
-    "mix nstandard.install --example arg"
+    "mix igniter.install nstandard --weekly-ci --hex-release --no-docs-refresh"
   end
 
   @spec long_doc() :: String.t()
@@ -16,7 +16,12 @@ defmodule Mix.Tasks.Nstandard.Install.Docs do
     """
     #{short_doc()}
 
-    Longer explanation of your task
+    Adds linter dependencies and config, `mix check` and `mix precommit`
+    aliases, docs and package metadata, a license, a changelog, a GitHub
+    Actions CI workflow and Dependabot config.
+
+    It asks whether to add the optional GitHub Actions features below. Pass
+    the options to answer up front, or `--yes` to accept them all.
 
     ## Example
 
@@ -26,7 +31,12 @@ defmodule Mix.Tasks.Nstandard.Install.Docs do
 
     ## Options
 
-    * `--example-option` or `-e` - Docs for your option
+    * `--weekly-ci` - Run CI weekly, plus a job on the newest Elixir and
+      Erlang/OTP releases, release candidates included.
+    * `--hex-release` - Publish to Hex and create a GitHub release when a
+      version tag is pushed.
+    * `--docs-refresh` - Weekly rebuild and republish of the docs of released
+      versions when a newer ExDoc is out. Needs `--hex-release`.
     """
   end
 end
@@ -63,7 +73,7 @@ if Code.ensure_loaded?(Igniter) do
         # This ensures your option schema includes options from nested tasks
         composes: [],
         # `OptionParser` schema
-        schema: [],
+        schema: [weekly_ci: :boolean, hex_release: :boolean, docs_refresh: :boolean],
         # Default values for the options in the `schema`
         defaults: [],
         # CLI aliases
@@ -75,7 +85,28 @@ if Code.ensure_loaded?(Igniter) do
 
     @impl Igniter.Mix.Task
     def igniter(igniter) do
-      # Do your work here and return an updated igniter
+      weekly_ci? =
+        ask(
+          igniter,
+          :weekly_ci,
+          "Run CI weekly, also testing upcoming Elixir and Erlang/OTP versions?"
+        )
+
+      hex_release? =
+        ask(
+          igniter,
+          :hex_release,
+          "Publish to Hex and create a GitHub release when a version tag is pushed?"
+        )
+
+      docs_refresh? =
+        hex_release? and
+          ask(
+            igniter,
+            :docs_refresh,
+            "Rebuild and republish the docs of released versions weekly when ExDoc updates?"
+          )
+
       igniter
       |> Nstandard.Igniters.add_docs()
       |> Nstandard.Igniters.add_package()
@@ -87,9 +118,31 @@ if Code.ensure_loaded?(Igniter) do
       |> Nstandard.Igniters.add_license()
       |> Nstandard.Igniters.add_changelog()
       |> Nstandard.Igniters.add_ci()
-      |> Nstandard.Igniters.add_release_workflow()
-      |> Nstandard.Igniters.add_docs_workflow()
+      |> maybe(weekly_ci?, &Nstandard.Igniters.add_weekly_ci_workflow/1)
+      |> maybe(hex_release?, &Nstandard.Igniters.add_release_workflow/1)
+      |> maybe(docs_refresh?, &Nstandard.Igniters.add_docs_workflow/1)
+      |> warn_docs_refresh_without_release(hex_release?)
       |> Nstandard.Igniters.add_dependabot()
+    end
+
+    # The option when given, the default answer (yes) with `--yes`, and
+    # otherwise the answer to the question.
+    defp ask(igniter, option, question) do
+      case Keyword.fetch(igniter.args.options, option) do
+        {:ok, answer} -> answer
+        :error -> !!igniter.args.options[:yes] or Igniter.Util.IO.yes?(question)
+      end
+    end
+
+    defp maybe(igniter, true, fun), do: fun.(igniter)
+    defp maybe(igniter, false, _fun), do: igniter
+
+    defp warn_docs_refresh_without_release(igniter, hex_release?) do
+      if igniter.args.options[:docs_refresh] && !hex_release? do
+        Igniter.add_warning(igniter, "Skipped --docs-refresh, it needs --hex-release.")
+      else
+        igniter
+      end
     end
   end
 else
