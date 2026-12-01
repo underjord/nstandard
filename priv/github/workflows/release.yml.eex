@@ -1,0 +1,83 @@
+name: Release
+
+# Push a tag named after the version in mix.exs, such as v1.2.3, to publish
+# that version to Hex and create a GitHub release from its CHANGELOG.md section.
+#
+# Hex credentials: either set up Workload Identity ("Trusted Publishing") for
+# this workflow on hex.pm, naming the `hex` environment, or add a HEX_API_KEY
+# repository secret.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-24.04
+    environment: hex
+    permissions:
+      # Create the GitHub release
+      contents: write
+      # Hex Workload Identity
+      id-token: write
+    env:
+      # Hex ignores it when empty and falls back to Workload Identity.
+      HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: "<%= @otp %>"
+          elixir-version: "<%= @elixir %>"
+
+      - run: mix deps.get
+
+      - name: Check that the tag matches the version in mix.exs
+        run: |
+          version=$(mix run --no-start --no-compile --no-deps-check -e 'IO.write(Mix.Project.config()[:version])')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in mix.exs"
+            exit 1
+          fi
+
+      - run: mix hex.publish --yes
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+
+          # Use the CHANGELOG.md section for this version, under a heading
+          # like "## v1.2.3", "## 1.2.3" or "## [1.2.3] - 2025-01-01".
+          awk -v version="$version" '
+            /^## / {
+              if (found) exit
+              heading = $2
+              gsub(/\[|\]/, "", heading)
+              sub(/^v/, "", heading)
+              found = (heading == version)
+              next
+            }
+            found
+          ' CHANGELOG.md > release-notes.md
+
+          args=(--verify-tag --title "$GITHUB_REF_NAME")
+          if [ -s release-notes.md ]; then
+            args+=(--notes-file release-notes.md)
+          else
+            args+=(--generate-notes)
+          fi
+          if [[ "$version" == *-* ]]; then
+            args+=(--prerelease)
+          fi
+
+          gh release create "$GITHUB_REF_NAME" "${args[@]}"

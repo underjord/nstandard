@@ -1,0 +1,94 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  # Weekly run to catch breakage that doesn't come from a commit here, and to
+  # try the upcoming Elixir and Erlang/OTP versions (see the `upcoming` job).
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  # Lets the release workflow run CI before publishing.
+  workflow_call:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Add a row without `lint` to also test the oldest Elixir/OTP you support.
+          - pair:
+              elixir: "<%= @elixir %>"
+              otp: "<%= @otp %>"
+            lint: lint
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: ${{ matrix.pair.otp }}
+          elixir-version: ${{ matrix.pair.elixir }}
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deps
+            _build
+          # cache per OTP
+          key: mix-otp-${{ matrix.pair.otp }}-build-${{ hashFiles('**/mix.lock') }}
+
+      - run: mix deps.get --check-locked
+
+      - run: mix hex.audit
+        if: ${{ matrix.lint }}
+
+      - run: mix format --check-formatted
+        if: ${{ matrix.lint }}
+
+      - run: mix deps.unlock --check-unused
+        if: ${{ matrix.lint }}
+
+      - run: mix deps.compile
+
+      - run: mix compile --no-optional-deps --warnings-as-errors
+        if: ${{ matrix.lint }}
+
+      - run: mix credo --strict
+        if: ${{ matrix.lint }}
+
+      - run: mix spellweaver.check
+        if: ${{ matrix.lint }}
+
+      - run: mix test --slowest 5
+        if: ${{ ! matrix.lint }}
+
+      - run: mix test --slowest 5 --warnings-as-errors
+        if: ${{ matrix.lint }}
+
+      - run: mix dialyzer
+        if: ${{ matrix.lint }}
+
+  # Newest Elixir and Erlang/OTP releases, including release candidates, so
+  # upcoming deprecations and incompatibilities show up before they ship.
+  upcoming:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: latest
+          elixir-version: latest
+
+      - run: mix deps.get
+
+      - run: mix compile --warnings-as-errors
+
+      - run: mix test --slowest 5

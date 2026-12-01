@@ -1,0 +1,126 @@
+name: Refresh docs
+
+# HexDocs keep the docs of each release as they were built when it was
+# published, so they miss what newer ExDoc versions add and fix. This finds
+# the releases on Hex whose docs were built with an older ExDoc than the
+# latest, rebuilds the docs from their vX.Y.Z tag with the newest ExDoc that
+# their mix.exs allows, and republishes them.
+#
+# Hex credentials: either set up Workload Identity ("Trusted Publishing") for
+# this workflow on hex.pm, naming the `hex` environment, or add a HEX_API_KEY
+# repository secret.
+on:
+  schedule:
+    - cron: "17 6 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  find:
+    name: Find outdated docs
+    runs-on: ubuntu-24.04
+    outputs:
+      releases: ${{ steps.find.outputs.releases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All tags
+          fetch-depth: 0
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: "<%= @otp %>"
+          elixir-version: "<%= @elixir %>"
+
+      - id: find
+        run: |
+          # True if version $1 is older than version $2
+          older() {
+            [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n1)" = "$1" ]
+          }
+
+          package=$(mix run --no-start --no-compile --no-deps-check -e 'c = Mix.Project.config(); IO.write(c[:package][:name] || c[:app])')
+          latest_ex_doc=$(curl -fsS https://hex.pm/api/packages/ex_doc | jq -r .latest_stable_version)
+          versions=$(curl -fsS "https://hex.pm/api/packages/$package" | jq -r '.releases[] | select(.has_docs) | .version')
+          echo "Latest ExDoc is $latest_ex_doc"
+
+          releases='[]'
+          for version in $versions; do
+            if ! git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+              echo "$version: no v$version tag, skipping"
+              continue
+            fi
+
+            built_with=$(curl -fsSL "https://hexdocs.pm/$package/$version/index.html" \
+              | sed -n 's/.*<meta name="generator" content="ExDoc v\([^"]*\)".*/\1/p' || true)
+
+            if [ -z "$built_with" ]; then
+              echo "::warning::$version: could not tell which ExDoc built its docs, skipping"
+            elif older "$built_with" "$latest_ex_doc"; then
+              echo "$version: built with ExDoc $built_with, rebuilding"
+              releases=$(jq -c --arg version "$version" --arg built_with "$built_with" \
+                '. + [{version: $version, built_with: $built_with}]' <<< "$releases")
+            else
+              echo "$version: built with ExDoc $built_with, up to date"
+            fi
+          done
+
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+
+  rebuild:
+    name: Rebuild ${{ matrix.release.version }} docs
+    needs: find
+    if: ${{ needs.find.outputs.releases != '[]' }}
+    runs-on: ubuntu-24.04
+    environment: hex
+    permissions:
+      contents: read
+      # Hex Workload Identity
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        release: ${{ fromJSON(needs.find.outputs.releases) }}
+    env:
+      # Hex ignores it when empty and falls back to Workload Identity.
+      HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+      VERSION: ${{ matrix.release.version }}
+      BUILT_WITH: ${{ matrix.release.built_with }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ matrix.release.version }}
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: "<%= @otp %>"
+          elixir-version: "<%= @elixir %>"
+
+      - run: mix deps.get
+
+      - run: mix deps.update ex_doc
+
+      - id: ex_doc
+        name: Check for a newer ExDoc
+        run: |
+          # True if version $1 is older than version $2
+          older() {
+            [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n1)" = "$1" ]
+          }
+
+          ex_doc=$(sed -n 's/^ *"ex_doc": {:hex, :ex_doc, "\([^"]*\)".*/\1/p' mix.lock)
+
+          if [ -z "$ex_doc" ]; then
+            echo "::warning::$VERSION: ExDoc is not in mix.lock, skipping"
+          elif older "$BUILT_WITH" "$ex_doc"; then
+            echo "$VERSION: rebuilding docs with ExDoc $ex_doc (was $BUILT_WITH)"
+            echo "newer=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$VERSION: mix.exs allows no ExDoc newer than $BUILT_WITH, skipping"
+          fi
+
+      - run: mix hex.publish docs --yes
+        if: ${{ steps.ex_doc.outputs.newer == 'true' }}
