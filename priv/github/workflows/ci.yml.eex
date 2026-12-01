@@ -4,12 +4,8 @@ on:
   push:
     branches:
       - main
-  # Weekly run to catch breakage that doesn't come from a commit here, and to
-  # try the upcoming Elixir and Erlang/OTP versions (see the `upcoming` job).
-  schedule:
-    - cron: "17 6 * * 1"
   workflow_dispatch:
-  # Lets the release workflow run CI before publishing.
+  # Lets the weekly and release workflows run CI.
   workflow_call:
 jobs:
   test:
@@ -71,24 +67,3 @@ jobs:
 
       - run: mix dialyzer
         if: ${{ matrix.lint }}
-
-  # Newest Elixir and Erlang/OTP releases, including release candidates, so
-  # upcoming deprecations and incompatibilities show up before they ship.
-  upcoming:
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-24.04
-    env:
-      MIX_ENV: test
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
-        with:
-          otp-version: latest
-          elixir-version: latest
-
-      - run: mix deps.get
-
-      - run: mix compile --warnings-as-errors
-
-      - run: mix test --slowest 5

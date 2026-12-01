@@ -42,6 +42,12 @@ defmodule Mix.Tasks.Nstandard.InstallIntegrationTest do
 
     project_dir = Path.join(base, @app_name)
 
+    # `--yes` accepts all the optional workflows.
+    for workflow <- ["ci.yml", "weekly.yml", "release.yml", "docs.yml"] do
+      assert File.exists?(Path.join([project_dir, ".github", "workflows", workflow])),
+             "expected .github/workflows/#{workflow} to be created"
+    end
+
     # Replace the boilerplate module with a minimal credo-strict-passing stub.
     # Empty lib/ also breaks dialyzer (no .beam to analyze), so we need *something*.
     module_name = Macro.camelize(@app_name)

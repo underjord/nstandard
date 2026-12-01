@@ -2,18 +2,20 @@
 
 ## Unreleased
 
-- Installer now adds GitHub Actions workflows and Dependabot config. The CI
-  template existed before but was never installed, and pointed at
-  `.github/ci.yml` where GitHub doesn't look for workflows.
-  - `ci.yml` runs on the Elixir/OTP minor versions the installer ran with,
-    plus a weekly run that also tests the newest Elixir and Erlang/OTP
-    releases, release candidates included.
+- Installer now adds a GitHub Actions CI workflow and Dependabot config. The
+  CI template existed before but was never installed, and pointed at
+  `.github/ci.yml` where GitHub doesn't look for workflows. CI runs on the
+  Elixir/OTP minor versions the installer ran with.
+- Installer asks whether to add these optional workflows, or takes
+  `--weekly-ci`, `--hex-release` and `--docs-refresh` (`--yes` accepts all):
+  - `weekly.yml` runs CI weekly, plus a job on the newest Elixir and
+    Erlang/OTP releases, release candidates included.
   - `release.yml` publishes to Hex and creates a GitHub release when a `v*`
     tag is pushed, after running CI and checking the tag against `mix.exs`.
-  - `docs.yml` weekly rebuilds and republishes the docs of tagged releases
-    on Hex that were built with an older ExDoc.
-  - Both publishing workflows support Hex Workload Identity or a
-    `HEX_API_KEY` secret.
+    Supports Hex Workload Identity or a `HEX_API_KEY` secret.
+  - `docs.yml`, only offered with `release.yml`, weekly rebuilds and
+    republishes the docs of tagged releases on Hex that were built with an
+    older ExDoc.
 - Actions in the workflows are pinned to commit SHAs, and Dependabot now
   also updates GitHub Actions.
 - Fix the generated `.credo.exs` crashing credo: `UnsafeToAtom` needs a

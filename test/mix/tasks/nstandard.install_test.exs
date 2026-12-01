@@ -4,7 +4,7 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
 
   test "project is set up according to the nerves standard practices" do
     test_project()
-    |> Igniter.compose_task("nstandard.install", [])
+    |> Igniter.compose_task("nstandard.install", ["--yes"])
     # Verify files are created
     |> assert_creates(".credo.exs")
     |> assert_creates(".cspell.json")
@@ -61,7 +61,7 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
 
   test "adds proper credo configuration" do
     test_project()
-    |> Igniter.compose_task("nstandard.install", [])
+    |> Igniter.compose_task("nstandard.install", ["--yes"])
     |> assert_has_patch(
       ".credo.exs",
       """
@@ -94,7 +94,7 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
 
   test "adds package configuration with proper links and license" do
     test_project()
-    |> Igniter.compose_task("nstandard.install", [])
+    |> Igniter.compose_task("nstandard.install", ["--yes"])
     |> assert_has_patch("mix.exs", " + |      package: package(),")
     |> assert_has_patch("mix.exs", " + |      licenses: [\"Apache-2.0\"],")
     |> assert_has_patch(
@@ -105,7 +105,7 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
 
   test "adds docs configuration" do
     test_project()
-    |> Igniter.compose_task("nstandard.install", [])
+    |> Igniter.compose_task("nstandard.install", ["--yes"])
     |> assert_has_patch("mix.exs", " + |      docs: docs(),")
     |> assert_has_patch("mix.exs", " + |      main: \"readme\",")
     |> assert_has_patch("mix.exs", " + |      extras: [\"README.md\"]")
@@ -156,7 +156,7 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
 
     diff =
       test_project(files: %{"mix.exs" => phx_mix_exs})
-      |> Igniter.compose_task("nstandard.install", [])
+      |> Igniter.compose_task("nstandard.install", ["--yes"])
       |> Igniter.Test.diff(only: "mix.exs")
 
     # Should add check alias into the existing defp aliases function
@@ -165,23 +165,24 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
     refute diff =~ "+ |  def aliases do"
   end
 
-  test "adds GitHub workflows on the current Elixir and OTP versions" do
+  @workflows ".github/workflows/"
+
+  test "--yes adds all GitHub workflows, on the current Elixir and OTP versions" do
     %Version{major: major, minor: minor} = Version.parse!(System.version())
     elixir = "#{major}.#{minor}"
     otp = System.otp_release()
 
     igniter =
       test_project()
-      |> Igniter.compose_task("nstandard.install", [])
+      |> Igniter.compose_task("nstandard.install", ["--yes"])
       |> assert_creates(".github/dependabot.yml")
-      |> assert_creates(".github/workflows/ci.yml")
-      |> assert_creates(".github/workflows/release.yml")
-      |> assert_creates(".github/workflows/docs.yml")
 
-    for workflow <- ["ci.yml", "release.yml", "docs.yml"] do
+    for workflow <- ["ci.yml", "weekly.yml", "release.yml", "docs.yml"] do
+      assert_creates(igniter, @workflows <> workflow)
+
       content =
         igniter.rewrite
-        |> Rewrite.source!(".github/workflows/#{workflow}")
+        |> Rewrite.source!(@workflows <> workflow)
         |> Rewrite.Source.get(:content)
 
       refute content =~ "<%", "#{workflow} has unrendered EEx"
@@ -193,14 +194,84 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
         assert line =~ ~r/@[0-9a-f]{40} # v\d/, "#{workflow}: action not pinned: #{line}"
       end
 
-      assert content =~ ~s(elixir: "#{elixir}") or content =~ ~s(elixir-version: "#{elixir}")
-      assert content =~ ~s(otp: "#{otp}") or content =~ ~s(otp-version: "#{otp}")
+      if workflow != "weekly.yml" do
+        assert content =~ ~s(elixir: "#{elixir}") or content =~ ~s(elixir-version: "#{elixir}")
+        assert content =~ ~s(otp: "#{otp}") or content =~ ~s(otp-version: "#{otp}")
+      end
     end
+  end
+
+  test "declining weekly CI and Hex release adds only CI, without asking about docs" do
+    test_project()
+    |> Igniter.compose_task("nstandard.install", ["--no-weekly-ci", "--no-hex-release"])
+    |> assert_creates(".github/dependabot.yml")
+    |> assert_creates(@workflows <> "ci.yml")
+    |> refute_creates(@workflows <> "weekly.yml")
+    |> refute_creates(@workflows <> "release.yml")
+    |> refute_creates(@workflows <> "docs.yml")
+  end
+
+  test "Hex release without docs refresh" do
+    test_project()
+    |> Igniter.compose_task("nstandard.install", [
+      "--weekly-ci",
+      "--hex-release",
+      "--no-docs-refresh"
+    ])
+    |> assert_creates(@workflows <> "weekly.yml")
+    |> assert_creates(@workflows <> "release.yml")
+    |> refute_creates(@workflows <> "docs.yml")
+  end
+
+  describe "without options" do
+    setup do
+      Mix.shell(Mix.Shell.Process)
+      on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
+    end
+
+    test "asks about docs refresh after yes to Hex release" do
+      for answer <- ["n", "y", "y"], do: send(self(), {:mix_shell_input, :prompt, answer})
+
+      test_project()
+      |> Igniter.compose_task("nstandard.install", [])
+      |> refute_creates(@workflows <> "weekly.yml")
+      |> assert_creates(@workflows <> "release.yml")
+      |> assert_creates(@workflows <> "docs.yml")
+
+      assert_received {:mix_shell, :prompt, ["Run CI weekly" <> _]}
+      assert_received {:mix_shell, :prompt, ["Publish to Hex" <> _]}
+      assert_received {:mix_shell, :prompt, ["Rebuild and republish the docs" <> _]}
+    end
+
+    test "doesn't ask about docs refresh after no to Hex release" do
+      for answer <- ["y", "n"], do: send(self(), {:mix_shell_input, :prompt, answer})
+
+      test_project()
+      |> Igniter.compose_task("nstandard.install", [])
+      |> assert_creates(@workflows <> "weekly.yml")
+      |> refute_creates(@workflows <> "release.yml")
+      |> refute_creates(@workflows <> "docs.yml")
+
+      assert_received {:mix_shell, :prompt, ["Run CI weekly" <> _]}
+      assert_received {:mix_shell, :prompt, ["Publish to Hex" <> _]}
+      refute_received {:mix_shell, :prompt, _}
+    end
+  end
+
+  test "docs refresh is skipped with a warning without Hex release" do
+    test_project()
+    |> Igniter.compose_task("nstandard.install", [
+      "--no-weekly-ci",
+      "--no-hex-release",
+      "--docs-refresh"
+    ])
+    |> refute_creates(@workflows <> "docs.yml")
+    |> assert_has_warning("Skipped --docs-refresh, it needs --hex-release.")
   end
 
   test "creates changelog with initial structure" do
     test_project()
-    |> Igniter.compose_task("nstandard.install", [])
+    |> Igniter.compose_task("nstandard.install", ["--yes"])
     |> assert_has_patch("CHANGELOG.md", """
     1 |# Changelog
     2 |
