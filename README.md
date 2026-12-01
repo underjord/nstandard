@@ -51,6 +51,18 @@ and Erlang/OTP minor versions you ran the installer with.
 `.github/dependabot.yml` keeps your Hex dependencies and the actions these
 workflows use up to date.
 
+Each workflow is also a task of its own, to add it later or to compose from
+another installer with `Igniter.compose_task/2`:
+
+```sh
+mix nstandard.gen.ci
+mix nstandard.gen.weekly_ci      # also adds ci.yml
+mix nstandard.gen.hex_release    # also adds ci.yml
+mix nstandard.gen.docs_refresh
+```
+
+They leave files you already have as they are.
+
 ### Releasing
 
 Bump the version in `mix.exs`, add a section for it to `CHANGELOG.md`, commit,

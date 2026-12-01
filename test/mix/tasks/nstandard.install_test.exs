@@ -281,4 +281,19 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
     6 |
     """)
   end
+
+  test "re-running keeps existing files as they are, with a warning" do
+    igniter =
+      test_project(
+        files: %{
+          ".credo.exs" => "%{configs: []}\n",
+          ".github/workflows/release.yml" => "name: My own release\n"
+        }
+      )
+      |> Igniter.compose_task("nstandard.install", ["--yes"])
+      |> assert_unchanged([".credo.exs", ".github/workflows/release.yml"])
+
+    assert ".credo.exs: File already exists" in igniter.warnings
+    assert ".github/workflows/release.yml: File already exists" in igniter.warnings
+  end
 end

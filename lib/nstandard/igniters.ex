@@ -112,7 +112,7 @@ defmodule Nstandard.Igniters do
     """
 
     igniter
-    |> Igniter.create_new_file(".credo.exs", contents, on_exists: :warning)
+    |> create_file(".credo.exs", contents)
   end
 
   def add_license(igniter) do
@@ -122,7 +122,7 @@ defmodule Nstandard.Igniters do
       |> File.read!()
 
     igniter
-    |> Igniter.create_new_file("LICENSE.md", license, on_exists: :warning)
+    |> create_file("LICENSE.md", license)
   end
 
   def add_changelog(igniter) do
@@ -135,7 +135,7 @@ defmodule Nstandard.Igniters do
     """
 
     igniter
-    |> Igniter.create_new_file("CHANGELOG.md", changelog, on_exists: :warning)
+    |> create_file("CHANGELOG.md", changelog)
   end
 
   def add_dialyzer_ignore(igniter) do
@@ -145,7 +145,7 @@ defmodule Nstandard.Igniters do
       |> File.read!()
 
     igniter
-    |> Igniter.create_new_file(".dialyzer_ignore.exs", dialyzer_ignore, on_exists: :warning)
+    |> create_file(".dialyzer_ignore.exs", dialyzer_ignore)
   end
 
   def add_bun_config(igniter) do
@@ -194,7 +194,7 @@ defmodule Nstandard.Igniters do
     """
 
     igniter
-    |> Igniter.create_new_file(".cspell.json", contents, on_exists: :warning)
+    |> create_file(".cspell.json", contents)
   end
 
   def add_dependabot(igniter) do
@@ -204,13 +204,14 @@ defmodule Nstandard.Igniters do
       |> File.read!()
 
     igniter
-    |> Igniter.create_new_file(".github/dependabot.yml", dependabot, on_exists: :warning)
+    |> create_file(".github/dependabot.yml", dependabot)
   end
 
   @doc """
-  Lints and tests on pushes and pull requests.
+  Lints and tests on pushes and pull requests. Leaves an existing `ci.yml`
+  as it is, since the other workflows add it too.
   """
-  def add_ci(igniter), do: add_workflow(igniter, "ci.yml")
+  def add_ci(igniter), do: add_workflow(igniter, "ci.yml", :skip)
 
   @doc """
   Runs CI weekly, plus a job on the upcoming Elixir and Erlang/OTP versions.
@@ -230,16 +231,13 @@ defmodule Nstandard.Igniters do
   """
   def add_docs_workflow(igniter), do: add_workflow(igniter, "docs.yml")
 
-  defp add_workflow(igniter, name) do
-    template = Path.join(:code.priv_dir(:nstandard), "github/workflows/#{name}.eex")
+  defp add_workflow(igniter, name, on_exists \\ :warning) do
+    contents =
+      :code.priv_dir(:nstandard)
+      |> Path.join("github/workflows/#{name}.eex")
+      |> EEx.eval_file(assigns: workflow_beam_versions())
 
-    Igniter.copy_template(
-      igniter,
-      template,
-      ".github/workflows/#{name}",
-      workflow_beam_versions(),
-      on_exists: :warning
-    )
+    create_file(igniter, ".github/workflows/#{name}", contents, on_exists)
   end
 
   # Workflows run on the Elixir and Erlang/OTP minor versions that the project
@@ -247,6 +245,16 @@ defmodule Nstandard.Igniters do
   defp workflow_beam_versions do
     %Version{major: major, minor: minor} = Version.parse!(System.version())
     [elixir: "#{major}.#{minor}", otp: System.otp_release()]
+  end
+
+  # Creates the file unless it exists, then warns (`:warning`) or does nothing
+  # (`:skip`). Igniter's own `on_exists` still replaces a file that is on disk.
+  defp create_file(igniter, path, contents, on_exists \\ :warning) do
+    cond do
+      not Igniter.exists?(igniter, path) -> Igniter.create_new_file(igniter, path, contents)
+      on_exists == :warning -> Igniter.add_warning(igniter, "#{path}: File already exists")
+      on_exists == :skip -> igniter
+    end
   end
 
   defp new_project_function(igniter, function_name, kv_pairs) do
