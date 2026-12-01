@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix the generated `.credo.exs` crashing credo: `UnsafeToAtom` needs a
+  keyword list of params, not `true`.
+
 ## 0.5.0
 
 - Installer now adds `:nstandard` to the host project with `runtime: false`
