@@ -20,6 +20,11 @@ defmodule Mix.Tasks.Nstandard.Install.Docs do
     aliases, docs and package metadata, a license, a changelog, a GitHub
     Actions CI workflow and Dependabot config.
 
+    It only adds what is missing. Files, `mix.exs` settings, aliases and deps
+    that are already there are kept as they are, including a license or a
+    cspell config under another name. When that leaves the linters unable to
+    run, the warnings at the end say what to change.
+
     It asks whether to add the optional GitHub Actions features below. Pass
     the options to answer up front, or `--yes` to accept them all. Each one is
     also a task of its own, to add it later.

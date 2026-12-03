@@ -19,13 +19,39 @@
 - Each workflow is also its own Igniter task, to add later or compose:
   `nstandard.gen.ci`, `nstandard.gen.weekly_ci`, `nstandard.gen.hex_release`
   and `nstandard.gen.docs_refresh`. `nstandard.install` composes them.
-- Re-running the installer no longer replaces files that already exist, such
-  as a customized `.credo.exs`. Igniter's `on_exists: :warning` warned but
-  still overwrote files on disk.
+- The installer only adds. What a project already has stays as it is, and a
+  second run changes nothing and prints nothing:
+  - A license is never added next to another one. `LICENSE`, `LICENCE`,
+    `COPYING` or `UNLICENSE` with any extension or suffix and a REUSE
+    `LICENSES` directory all count, and so does `licenses` in `mix.exs` naming
+    something other than Apache-2.0. Before, only `LICENSE.md` counted, so an
+    MIT project with a `LICENSE` file got the Apache-2.0 text beside it.
+  - `licenses: ["Apache-2.0"]` is only put in `package` when that is the
+    project's license. Otherwise a notice asks you to set it.
+  - No `.cspell.json` is added when there is a cspell config under any name
+    cspell reads (`cspell.json`, `cspell.config.yaml`, `.vscode/cspell.json`,
+    a `cspell` section in `package.json` and so on). cspell would have read
+    the new file in place of the project's own.
+  - Existing files are kept: Igniter's `on_exists: :warning` warned but still
+    overwrote files on disk. A changelog under another name (`CHANGES.md`,
+    `HISTORY.md`, `NEWS`) and workflows or Dependabot config with a `.yaml`
+    extension count as existing.
+  - Linter deps already in `mix.exs` are kept with their version, source and
+    options, also with `--yes`. Igniter asked whether to replace them and
+    failed without a terminal.
+  - A `precommit` alias that was already there keeps the environment it ran
+    in. The installer used to set it to `:test` regardless.
+  - Keyword lists written inline in `project/0`, such as
+    `aliases: [setup: ...]` or `dialyzer: [flags: ...]`, get the new keys
+    added to them. Before, an unused `def aliases` was added beside them.
+- Warnings are for what keeps the linters from running, and say what to
+  change: a `check` alias that was already there and leaves linters out, a
+  linter dep limited to an environment that `mix check` or `mix precommit`
+  doesn't run in, a `.credo.exs` of your own, or a part of `mix.exs` the
+  installer couldn't edit, with the code to add by hand. That last case used
+  to stop the whole installer.
 - Adding `weekly.yml` or `release.yml` warns when an existing `ci.yml` has no
   `workflow_call` trigger, which they need to run it.
-- `--yes` now also replaces linter deps already in `mix.exs`, such as an older
-  `ex_doc`. Igniter asked anyway and failed without a terminal.
 - Actions in the workflows are pinned to commit SHAs, and Dependabot now
   also updates GitHub Actions.
 - Fix the generated `.credo.exs` crashing credo: `UnsafeToAtom` needs a
