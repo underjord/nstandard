@@ -79,9 +79,12 @@ defmodule Nstandard.Igniters do
         ignore_warnings: ".dialyzer_ignore.exs"
       )
 
+    # Igniter asks before replacing a dep that is already there, even with `--yes`.
+    yes? = !!igniter.args.options[:yes]
+
     @deps
     |> Enum.reduce(igniter, fn dep, igniter ->
-      ProjectDeps.add_dep(igniter, dep, append?: true)
+      ProjectDeps.add_dep(igniter, dep, append?: true, yes?: yes?)
     end)
   end
 
@@ -217,13 +220,21 @@ defmodule Nstandard.Igniters do
   Runs CI weekly, plus a job on the upcoming Elixir and Erlang/OTP versions.
   Needs `add_ci/1`.
   """
-  def add_weekly_ci_workflow(igniter), do: add_workflow(igniter, "weekly.yml")
+  def add_weekly_ci_workflow(igniter) do
+    igniter
+    |> add_workflow("weekly.yml")
+    |> warn_unless_ci_reusable()
+  end
 
   @doc """
   Publishes to Hex and creates a GitHub release when a version tag is pushed.
   Needs `add_ci/1`.
   """
-  def add_release_workflow(igniter), do: add_workflow(igniter, "release.yml")
+  def add_release_workflow(igniter) do
+    igniter
+    |> add_workflow("release.yml")
+    |> warn_unless_ci_reusable()
+  end
 
   @doc """
   Weekly rebuild and republish of the docs of tagged releases on Hex when a
@@ -238,6 +249,31 @@ defmodule Nstandard.Igniters do
       |> EEx.eval_file(assigns: workflow_beam_versions())
 
     create_file(igniter, ".github/workflows/#{name}", contents, on_exists)
+  end
+
+  # weekly.yml and release.yml run ci.yml as a reusable workflow. A ci.yml that
+  # was already there is kept as it is and may not allow that.
+  defp warn_unless_ci_reusable(igniter) do
+    path = ".github/workflows/ci.yml"
+
+    warning =
+      "#{path} has no `workflow_call` trigger, which weekly.yml and release.yml " <>
+        "need to run it. Add `workflow_call:` under `on:`."
+
+    if Igniter.exists?(igniter, path) and warning not in igniter.warnings and
+         not String.contains?(file_content(igniter, path), "workflow_call") do
+      Igniter.add_warning(igniter, warning)
+    else
+      igniter
+    end
+  end
+
+  defp file_content(igniter, path) do
+    igniter
+    |> Igniter.include_existing_file(path)
+    |> Map.fetch!(:rewrite)
+    |> Rewrite.source!(path)
+    |> Source.get(:content)
   end
 
   # Workflows run on the Elixir and Erlang/OTP minor versions that the project

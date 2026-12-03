@@ -2,6 +2,8 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
   use ExUnit.Case, async: true
   import Igniter.Test
 
+  alias Igniter.Project.Deps
+
   test "project is set up according to the nerves standard practices" do
     test_project()
     |> Igniter.compose_task("nstandard.install", ["--yes"])
@@ -279,6 +281,17 @@ defmodule Mix.Tasks.Nstandard.InstallTest do
     4 |
     5 |- TODO: write changelog
     6 |
+    """)
+  end
+
+  test "--yes replaces existing linter deps without asking" do
+    test_project()
+    |> Deps.add_dep({:ex_doc, ">= 0.0.0", only: :dev, runtime: false})
+    |> apply_igniter!()
+    |> Igniter.compose_task("nstandard.install", ["--yes"])
+    |> assert_has_patch("mix.exs", """
+     - |      {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
+     + |      {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
     """)
   end
 

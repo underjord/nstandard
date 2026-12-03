@@ -61,7 +61,9 @@ mix nstandard.gen.hex_release    # also adds ci.yml
 mix nstandard.gen.docs_refresh
 ```
 
-They leave files you already have as they are.
+They leave files you already have as they are. `weekly.yml` and
+`release.yml` run `ci.yml`, so an existing `ci.yml` needs a `workflow_call`
+trigger; you get a warning when it has none.
 
 ### Releasing
 

@@ -22,6 +22,10 @@
 - Re-running the installer no longer replaces files that already exist, such
   as a customized `.credo.exs`. Igniter's `on_exists: :warning` warned but
   still overwrote files on disk.
+- Adding `weekly.yml` or `release.yml` warns when an existing `ci.yml` has no
+  `workflow_call` trigger, which they need to run it.
+- `--yes` now also replaces linter deps already in `mix.exs`, such as an older
+  `ex_doc`. Igniter asked anyway and failed without a terminal.
 - Actions in the workflows are pinned to commit SHAs, and Dependabot now
   also updates GitHub Actions.
 - Fix the generated `.credo.exs` crashing credo: `UnsafeToAtom` needs a
