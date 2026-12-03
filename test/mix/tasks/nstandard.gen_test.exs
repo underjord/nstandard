@@ -26,14 +26,36 @@ defmodule Mix.Tasks.Nstandard.GenTest do
     end
   end
 
+  @own_ci "name: My own CI\non:\n  push:\n  workflow_call:\n"
+
   test "adding a workflow later keeps the existing ci.yml without warnings" do
     igniter =
-      test_project(files: %{(@workflows <> "ci.yml") => "name: My own CI\n"})
+      test_project(files: %{(@workflows <> "ci.yml") => @own_ci})
       |> Igniter.compose_task("nstandard.gen.hex_release", [])
       |> assert_creates(@workflows <> "release.yml")
       |> assert_unchanged(@workflows <> "ci.yml")
 
     assert igniter.warnings == []
+  end
+
+  @not_reusable ".github/workflows/ci.yml has no `workflow_call` trigger, which weekly.yml " <>
+                  "and release.yml need to run it. Add `workflow_call:` under `on:`."
+
+  for task <- ["nstandard.gen.weekly_ci", "nstandard.gen.hex_release"] do
+    test "#{task} warns when the existing ci.yml can't be called by other workflows" do
+      test_project(files: %{(@workflows <> "ci.yml") => "name: My own CI\non:\n  push:\n"})
+      |> Igniter.compose_task(unquote(task), [])
+      |> assert_unchanged(@workflows <> "ci.yml")
+      |> assert_has_warning(@not_reusable)
+    end
+  end
+
+  test "nstandard.install warns once about an existing ci.yml that can't be called" do
+    igniter =
+      test_project(files: %{(@workflows <> "ci.yml") => "name: My own CI\non:\n  push:\n"})
+      |> Igniter.compose_task("nstandard.install", ["--yes"])
+
+    assert Enum.count(igniter.warnings, &(&1 == @not_reusable)) == 1
   end
 
   test "nstandard.install composes the CI workflow once without warnings" do

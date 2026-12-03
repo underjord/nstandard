@@ -19,6 +19,24 @@ prompts you about the changes it wants to make. To answer up front, pass
 `--weekly-ci`, `--hex-release` and `--docs-refresh`, or their `--no-` forms.
 `--yes` accepts all of them.
 
+## Existing projects
+
+The installer only adds what is missing, so it is safe to run on a project
+that has been around for a while, and to run again later:
+
+- Files you have are kept. That includes a license under any common name
+  (`LICENSE`, `LICENCE.txt`, `COPYING`, a REUSE `LICENSES` directory), a
+  changelog, and a cspell config under any name cspell reads. No Apache-2.0
+  text or `licenses: ["Apache-2.0"]` is added to a project under another
+  license.
+- In `mix.exs`, keys that are set, aliases and deps that are there stay as
+  they are, whichever version or options the deps have.
+
+When something it kept means the linters won't run, the warnings at the end
+say what and how to fix it: a `check` alias without the linters, for example,
+or credo with `only: :dev` while `mix precommit` runs in `:test`. The same
+goes for a `mix.exs` it can't edit: you get the code to add by hand.
+
 ## Usage
 
 Most of it is config. The CI should run automatically.
@@ -61,7 +79,9 @@ mix nstandard.gen.hex_release    # also adds ci.yml
 mix nstandard.gen.docs_refresh
 ```
 
-They leave files you already have as they are.
+They leave files you already have as they are. `weekly.yml` and
+`release.yml` run `ci.yml`, so an existing `ci.yml` needs a `workflow_call`
+trigger; you get a warning when it has none.
 
 ### Releasing
 
