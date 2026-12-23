@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Installer now adds a GitHub Actions CI workflow and Dependabot config. The
   CI template existed before but was never installed, and pointed at
@@ -24,8 +24,10 @@
   still overwrote files on disk.
 - Actions in the workflows are pinned to commit SHAs, and Dependabot now
   also updates GitHub Actions.
+- The generated `.credo.exs` enables credo's `UnsafeToAtom` check.
 - Fix the generated `.credo.exs` crashing credo: `UnsafeToAtom` needs a
   keyword list of params, not `true`.
+- Refresh deps.
 
 ## 0.5.0
 
